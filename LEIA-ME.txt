@@ -1,0 +1,12 @@
+CHEGUEI! - PROTÓTIPO BOUTIQUE
+
+Como abrir: dê dois cliques em index.html.
+GitHub Pages: envie esta pasta como está. Não precisa de build.
+
+Contas de demonstração
+  Cliente: cliente@demo.com / cliente123
+  Dona:    dona@demo.com / dona123   (endereço: index.html#/painel)
+
+Logo: troque o arquivo img/logo.png pelo original, com o mesmo nome (de preferência PNG quadrado).
+Fotos: Unsplash, uso livre. Autores em img/CREDITOS.txt.
+Tudo é simulado e fica salvo só no navegador. Para recomeçar, use "Reiniciar demonstração" no rodapé.
