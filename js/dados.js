@@ -62,6 +62,9 @@ B.dadosIniciais = function () {
       'Armação clara com lentes em degradê. Um clássico que valoriza o rosto.', 'Guarde sempre no estojo e limpe com flanela.')
   ];
 
+  // Preço antigo dos produtos em promoção
+  Object.entries({ paleta: 109.9, ambar: 199.9, necessaire: 74.9, locao: 64.9 }).forEach(([id, v]) => { produtos.find(x => x.id === id).precoDe = v; });
+
   const categorias = [
     { id: 'maquiagem', nome: 'Maquiagem', ativa: true },
     { id: 'perfumes', nome: 'Perfumes e Body Splash', ativa: true },
@@ -80,7 +83,13 @@ B.dadosIniciais = function () {
     cidade: 'Monte Azul Paulista, SP',
     horario: 'Segunda a sexta, das 9h às 18h. Sábado, das 9h às 13h.',
     freteEconomico: 14.9,
-    freteExpresso: 24.9
+    freteExpresso: 24.9,
+    freteGratisAcima: 199,
+    descontoPix: 5,
+    parcelasMax: 3,
+    parcelaMinima: 20,
+    razaoSocial: 'Razão Social de Exemplo LTDA',
+    cnpj: '00.000.000/0000-00'
   };
 
   const enderecoAna = { id: 'e1', apelido: 'Casa', cep: '14730-000', rua: 'Rua das Acácias', numero: '45', complemento: '', bairro: 'Jardim Exemplo', cidade: 'Monte Azul Paulista', uf: 'SP' };
@@ -141,5 +150,7 @@ B.dadosIniciais = function () {
     id: 'm' + i, data: agora - (240 - i) * H, pid: x.id, nome: x.nome, tipo: 'entrada', q: x.estoque, saldo: x.estoque, obs: 'Estoque inicial'
   })).reverse();
 
-  return { produtos, categorias, loja, usuarios, pedidos, vendasExemplo, movimentos, carrinho: [], favoritos: { visitante: [], 'u-ana': ['violeta', 'bolsa'] }, sessao: null, sessaoDona: null };
+  const cupons = [{ codigo: 'CHEGUEI10', pct: 10, ativo: true }];
+
+  return { produtos, categorias, loja, cupons, cupom: null, cep: '', usuarios, pedidos, vendasExemplo, movimentos, carrinho: [], favoritos: { visitante: [], 'u-ana': ['violeta', 'bolsa'] }, sessao: null, sessaoDona: null };
 };

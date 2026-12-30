@@ -28,6 +28,8 @@
     gente: '<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500c.5-3.500 3-5 6-5s5.500 1.500 6 5M15.500 5.600a3.200 3.200 0 0 1 0 5.800M17.500 14.800c2 .7 3.200 2.200 3.500 4.700"/>',
     vitrine: '<path d="M4 9.500 5.500 4h13L20 9.500M5 11v9h14v-9"/><path d="M4 9.500c0 2 4 2 4 0 0 2 4 2 4 0 0 2 4 2 4 0 0 2 4 2 4 0"/>',
     sair: '<path d="M10 4H5v16h5M14.500 8l4 4-4 4M18.500 12H9.500"/>',
+    conversa: '<path d="M4 20l1.300-4A8 8 0 1 1 8.300 19z"/><path d="M8.500 10.500h7M8.500 13.500h4.500"/>',
+    oferta: '<path d="m7 17 10-10"/><circle cx="8" cy="8" r="2.300"/><circle cx="16" cy="16" r="2.300"/>',
     lugar: '<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11Z"/><circle cx="12" cy="10" r="2.300"/>'
   };
   B.icone = n => '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + I[n] + '</svg>';
@@ -72,9 +74,9 @@
     bairro: B.valida.vazio(d.bairro, 'Informe o bairro.'), cidade: B.valida.vazio(d.cidade, 'Informe a cidade.'), uf: B.valida.vazio(d.uf, 'Escolha o estado.')
   });
   const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
-  B.camposEndereco = e => { e = e || {}; return '<div class="grade-campos">' +
-    B.campo({ nome: 'cep', rotulo: 'CEP', valor: e.cep, modo: 'numeric', mascara: 'cep', auto: 'postal-code', classe: 'c2' }) +
-    B.campo({ nome: 'rua', rotulo: 'Rua', valor: e.rua, auto: 'address-line1', classe: 'c4' }) +
+  B.camposEndereco = (e, semCep) => { e = e || {}; return '<div class="grade-campos">' +
+    (semCep ? '' : B.campo({ nome: 'cep', rotulo: 'CEP', valor: e.cep, modo: 'numeric', mascara: 'cep', auto: 'postal-code', classe: 'c2' })) +
+    B.campo({ nome: 'rua', rotulo: 'Rua', valor: e.rua, auto: 'address-line1', classe: semCep ? 'c6' : 'c4' }) +
     B.campo({ nome: 'numero', rotulo: 'Número', valor: e.numero, classe: 'c2', max: 10 }) +
     B.campo({ nome: 'complemento', rotulo: 'Complemento', opcional: true, valor: e.complemento, classe: 'c4', auto: 'address-line2' }) +
     B.campo({ nome: 'bairro', rotulo: 'Bairro', valor: e.bairro, classe: 'c6' }) +
@@ -121,7 +123,14 @@
     }).join('') + '</ol>';
   };
   B.itensPedido = p => '<ul class="itens-pedido">' + p.itens.map(i => '<li>' + B.foto(B.produto(i.pid)) + '<div><strong>' + esc(i.nome) + '</strong><span>' + esc(i.tipo + ': ' + i.opcao) + '</span><span>' + i.q + ' × ' + B.reais(i.preco) + '</span></div><b>' + B.reais(i.preco * i.q) + '</b></li>').join('') + '</ul>';
-  B.totais = (sub, ent, total) => '<dl class="totais"><div><dt>Produtos</dt><dd>' + B.reais(sub) + '</dd></div><div><dt>' + esc(ent.nome) + '</dt><dd>' + (ent.preco ? B.reais(ent.preco) : 'Grátis') + '</dd></div><div class="total"><dt>Total</dt><dd>' + B.reais(total) + '</dd></div></dl>';
+  B.totais = o => { const l = (n, v, c) => '<div' + (c ? ' class="' + c + '"' : '') + '><dt>' + esc(n) + '</dt><dd>' + v + '</dd></div>';
+    return '<dl class="totais">' + l('Produtos', B.reais(o.subtotal)) + (o.descontoCupom ? l('Cupom ' + o.cupom, '− ' + B.reais(o.descontoCupom), 'desconto') : '') + (o.descontoPix ? l('Desconto no Pix', '− ' + B.reais(o.descontoPix), 'desconto') : '') + (o.entrega ? l(o.entrega.nome, o.entrega.preco ? B.reais(o.entrega.preco) : 'Grátis') : '') + l(o.entrega ? 'Total' : 'Total sem a entrega', B.reais(o.total), 'total') + '</dl>'; };
+  B.pagoCom = p => B.METODO[p.pagamento.metodo] + (p.pagamento.parcelas > 1 ? ' em ' + p.pagamento.parcelas + 'x' : '');
+  // Preço com promoção, Pix e parcelas. "completo" é para a página do produto.
+  B.preco = (p, completo) => { const l = B.le('loja'), n = B.parcelas(p.preco);
+    return '<span class="valores">' + (B.emPromocao(p) ? '<span class="de"><span class="oculto">Preço antigo: </span><s>' + B.reais(p.precoDe) + '</s></span> ' : '') + '<strong>' + B.reais(p.preco) + '</strong>' + (completo && B.emPromocao(p) ? ' <span class="menos">' + B.menos(p) + '</span>' : '') + (l.descontoPix ? '<span class="pix">' + B.reais(B.precoPix(p.preco)) + ' no Pix' + (completo ? ' (' + String(l.descontoPix).replace('.', ',') + '% de desconto)' : '') + '</span>' : '') + (completo && n > 1 ? '<span class="vezes">ou ' + n + 'x de ' + B.reais(p.preco / n) + ' sem juros no cartão</span>' : '') + '</span>'; };
+  B.menos = p => '−' + Math.round((1 - p.preco / p.precoDe) * 100) + '%';
+  B.botaoZap = (texto, rotulo) => '<button type="button" class="botao secundario zap" data-acao="whatsapp" data-v="' + esc(texto) + '">' + B.icone('conversa') + rotulo + '</button>';
   B.rastreio = p => p.rastreio && p.entrega.id !== 'retirada' ? '<div class="rastreio"><span>Código de rastreio</span><strong>' + esc(p.rastreio) + '</strong><button class="botao secundario pequeno" type="button" data-acao="copiar" data-v="' + esc(p.rastreio) + '">Copiar</button></div>' : '';
   B.vazio = (titulo, texto, href, botao) => '<div class="vazio"><h2>' + titulo + '</h2><p>' + texto + '</p>' + (href ? '<a class="botao" href="' + href + '">' + botao + '</a>' : '') + '</div>';
 })();

@@ -2,7 +2,7 @@
 window.B = window.B || {};
 (function () {
   const PREFIXO = 'boutique:';
-  const VERSAO = 1;
+  const VERSAO = 2;
   let memoria = {};
 
   /* ---------- utilidades ---------- */
@@ -35,7 +35,16 @@ window.B = window.B || {};
     Object.keys(d).forEach(k => B.grava(k, d[k]));
     B.grava('versao', VERSAO);
   };
-  B.prepara = () => { if (B.le('versao') !== VERSAO || !B.le('produtos')) B.reinicia(); };
+  B.prepara = () => {
+    if (B.le('versao') === VERSAO && B.le('produtos')) return;
+    if (B.le('versao') !== 1 || !B.le('produtos')) return B.reinicia();
+    // Quem já usava a versão 1 mantém pedidos e contas e ganha só os campos novos
+    const d = B.dadosIniciais();
+    B.grava('loja', Object.assign({}, d.loja, B.le('loja')));
+    B.grava('produtos', B.le('produtos').map(p => { const o = d.produtos.find(x => x.id === p.id); return o && o.precoDe && o.preco === p.preco ? Object.assign({}, p, { precoDe: o.precoDe }) : p; }));
+    ['cupons', 'cupom', 'cep'].forEach(k => B.grava(k, d[k]));
+    B.grava('versao', VERSAO);
+  };
 
   /* ---------- senha: SHA-256 com sal, repetido. Funciona também abrindo o arquivo direto ---------- */
   const K = [], H0 = [];
@@ -215,13 +224,42 @@ window.B = window.B || {};
   B.sai = perfil => B.grava(perfil === 'ADMIN' ? 'sessaoDona' : 'sessao', null);
 
   /* ---------- entrega ---------- */
-  B.entregas = () => {
-    const l = B.le('loja');
+  B.cepValido = c => /^\d{8}$/.test(String(c || '').replace(/\D/g, ''));
+  // Frete simulado: o primeiro número do CEP diz a região. "valor" é o total dos produtos, já com cupom.
+  B.entregas = (cep, valor) => {
+    const l = B.le('loja'), r = B.cepValido(cep) ? String(cep).trim()[0] : '1';
+    const [mais, eco, exp] = '01'.includes(r) ? [0, '5 a 8', '2 a 3'] : '2389'.includes(r) ? [6, '7 a 10', '3 a 5'] : [14, '9 a 14', '5 a 7'];
+    const gratis = l.freteGratisAcima > 0 && valor >= l.freteGratisAcima;
     return [
-      { id: 'economica', nome: 'Entrega econômica', prazo: '5 a 8 dias úteis', preco: l.freteEconomico },
-      { id: 'expressa', nome: 'Entrega expressa', prazo: '2 a 3 dias úteis', preco: l.freteExpresso },
+      { id: 'economica', nome: 'Entrega econômica', prazo: eco + ' dias úteis', preco: gratis ? 0 : B.soma([l.freteEconomico, mais]) },
+      { id: 'expressa', nome: 'Entrega expressa', prazo: exp + ' dias úteis', preco: B.soma([l.freteExpresso, mais]) },
       { id: 'retirada', nome: 'Retirada na loja', prazo: 'Pronto em 1 dia útil', preco: 0 }
     ];
+  };
+
+  /* ---------- preços, cupom e totais ---------- */
+  const parte = (v, pct) => Math.round(v * pct) / 100;
+  B.precoPix = v => B.soma([v, -parte(v, B.le('loja').descontoPix)]);
+  B.parcelas = v => { const l = B.le('loja'); return Math.max(1, Math.min(l.parcelasMax, Math.floor(v / l.parcelaMinima))); };
+  B.emPromocao = p => p.precoDe > p.preco;
+  B.cupomAtivo = () => { const c = B.le('cupom'); return c && B.le('cupons').find(x => x.codigo === c && x.ativo) || null; };
+  B.usaCupom = codigo => {
+    codigo = String(codigo || '').trim().toUpperCase();
+    if (codigo && !B.le('cupons').some(c => c.codigo === codigo && c.ativo)) throw new Error('Este cupom não existe ou não vale mais.');
+    B.grava('cupom', codigo || null);
+  };
+  B.salvaCupom = ({ codigo, pct, ativo }) => {
+    const l = B.le('cupons').slice(), i = l.findIndex(c => c.codigo === codigo);
+    if (i >= 0) { if (ativo === undefined) throw new Error('Já existe um cupom com esse código.'); l[i] = Object.assign({}, l[i], { ativo }); }
+    else l.push({ codigo, pct, ativo: true });
+    B.grava('cupons', l);
+  };
+  // Conta única usada na sacola, na compra e no pedido, para o valor nunca divergir
+  B.contas = ({ entregaId, cep, metodo }) => {
+    const subtotal = B.soma(B.carrinho().map(i => i.produto.preco * i.q)), c = B.cupomAtivo(), pctPix = B.le('loja').descontoPix;
+    const descontoCupom = c ? parte(subtotal, c.pct) : 0, base = B.soma([subtotal, -descontoCupom]);
+    const entrega = B.entregas(cep, base).find(e => e.id === entregaId) || null, descontoPix = metodo === 'pix' ? parte(base, pctPix) : 0;
+    return { subtotal, cupom: c ? c.codigo : '', descontoCupom, base, pctPix, descontoPix, entrega, total: B.soma([base, -descontoPix, entrega ? entrega.preco : 0]) };
   };
 
   /* ---------- pedidos ---------- */
@@ -252,26 +290,30 @@ window.B = window.B || {};
     if (!itens.length) throw new Error('Sua sacola está vazia.');
     const prob = B.problemasCarrinho();
     if (prob.length) throw new Error('Ajuste sua sacola antes de continuar. ' + prob.join(' '));
-    const entrega = B.entregas().find(e => e.id === entregaId), u = B.cliente();
+    const conta = B.contas({ entregaId, cep: endereco && endereco.cep, metodo }), u = B.cliente();
     const lista = itens.map(i => ({ pid: i.pid, nome: i.produto.nome, preco: i.produto.preco, tipo: i.produto.tipo, opcao: i.opcao, q: i.q }));
-    const subtotal = B.soma(lista.map(i => i.preco * i.q)), agora = Date.now();
+    const agora = Date.now();
     let id; do { id = 'CH-' + sorteio(5, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'); } while (B.pedido(id));
     const p = {
-      id, criado: agora, clienteId: u ? u.id : null, contato, endereco: entregaId === 'retirada' ? null : endereco, entrega, itens: lista, subtotal,
-      total: B.soma([subtotal, entrega.preco]), pagamento: { metodo, status: 'pendente', pagoEm: null },
+      id, criado: agora, clienteId: u ? u.id : null, contato, endereco: entregaId === 'retirada' ? null : endereco, entrega: conta.entrega, itens: lista, subtotal: conta.subtotal,
+      cupom: conta.cupom, descontoCupom: conta.descontoCupom, pctPix: conta.pctPix, descontoPix: conta.descontoPix, total: conta.total, pagamento: { metodo, status: 'pendente', pagoEm: null },
       status: 'aguardando', envio: 'espera', rastreio: '', historico: [{ status: 'aguardando', data: agora }]
     };
     movimentaPedido(p, 'reserva');
     B.grava('pedidos', [p, ...B.le('pedidos')]);
     B.grava('carrinho', []);
+    B.grava('cupom', null);
     return p;
   };
 
   // Pagamento aprovado dá baixa no estoque; recusado ou pendente mantém a reserva
-  B.paga = (id, resultado, metodo) => {
+  B.paga = (id, resultado, metodo, parcelas) => {
     const p = exige(id, 'aguardando'), pg = { metodo: metodo || p.pagamento.metodo, status: resultado, pagoEm: resultado === 'aprovado' ? Date.now() : null };
-    if (resultado === 'aprovado') { movimentaPedido(p, 'site'); return mudaPedido(p.id, { pagamento: pg }, 'pago'); }
-    return mudaPedido(p.id, { pagamento: pg });
+    // O desconto do Pix acompanha a forma de pagamento escolhida
+    const base = B.soma([p.subtotal, -(p.descontoCupom || 0)]), descontoPix = pg.metodo === 'pix' ? parte(base, p.pctPix || 0) : 0, total = B.soma([base, -descontoPix, p.entrega.preco]);
+    pg.parcelas = pg.metodo === 'cartao' ? Math.max(1, Math.min(B.parcelas(total), Number(parcelas) || p.pagamento.parcelas || 1)) : 1;
+    if (resultado === 'aprovado') { movimentaPedido(p, 'site'); return mudaPedido(p.id, { pagamento: pg, descontoPix, total }, 'pago'); }
+    return mudaPedido(p.id, { pagamento: pg, descontoPix, total });
   };
 
   B.separa = id => mudaPedido(exige(id, 'pago').id, {}, 'separando');

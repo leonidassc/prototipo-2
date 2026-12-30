@@ -6,7 +6,7 @@
     [/^\/trocas$/, 'trocas'], [/^\/privacidade$/, 'privacidade'], [/^\/contato$/, 'contato'], [/^\/entrar$/, 'entrar'], [/^\/criar-conta$/, 'criarConta'],
     [/^\/conta$/, 'conta'], [/^\/conta\/pedido\/([^/]+)$/, 'contaPedido'], [/^\/conta\/enderecos$/, 'contaEnderecos'], [/^\/conta\/favoritos$/, 'contaFavoritos'], [/^\/conta\/dados$/, 'contaDados'],
     [/^\/painel$/, 'painel'], [/^\/painel\/pedidos$/, 'painelPedidos'], [/^\/painel\/pedidos\/([^/]+)$/, 'painelPedido'], [/^\/painel\/produtos$/, 'painelProdutos'], [/^\/painel\/produtos\/([^/]+)$/, 'painelProduto'],
-    [/^\/painel\/categorias$/, 'painelCategorias'], [/^\/painel\/estoque$/, 'painelEstoque'], [/^\/painel\/clientes$/, 'painelClientes'], [/^\/painel\/loja$/, 'painelLoja']
+    [/^\/painel\/categorias$/, 'painelCategorias'], [/^\/painel\/estoque$/, 'painelEstoque'], [/^\/painel\/ofertas$/, 'painelOfertas'], [/^\/painel\/clientes$/, 'painelClientes'], [/^\/painel\/loja$/, 'painelLoja']
   ];
   const app = document.getElementById('app');
 
@@ -59,6 +59,15 @@
     if (m && el.selectionStart === el.value.length) el.value = B.mascaras[m](el.value);
     if (el.getAttribute('aria-invalid')) { el.removeAttribute('aria-invalid'); const s = el.closest('.campo').querySelector('.erro'); if (s) s.textContent = ''; }
     if (el.dataset.digita) { clearTimeout(espera); espera = setTimeout(() => el.isConnected && tenta(() => B.mudancas[el.dataset.digita](el.form)), 200); }
+  });
+  const fechaSugestoes = () => { const s = document.getElementById('sugestoes'); if (s) s.hidden = true; };
+  document.addEventListener('focusin', e => { if (!e.target.closest('.busca')) fechaSugestoes(); });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('.busca')) fechaSugestoes(); });
+  document.addEventListener('keydown', e => {
+    const b = e.target.closest && e.target.closest('.busca'); if (!b) return;
+    const s = b.querySelector('.sugestoes'), itens = [b.querySelector('input'), ...s.querySelectorAll('a')], i = itens.indexOf(document.activeElement);
+    if (e.key === 'Escape' && !s.hidden) { itens[0].focus(); s.hidden = true; }
+    if (!s.hidden && i >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); itens[(i + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length].focus(); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { const b = app.querySelector('[data-acao=menu][aria-expanded=true]'); if (b) { B.acoes.menu(b); b.focus(); } } });
 
